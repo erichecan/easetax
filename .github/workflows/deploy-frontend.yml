@@ -46,10 +46,8 @@ jobs:
         run: docker build -t ${{ env.IMAGE }} -f apps/web/Dockerfile apps/web
       - run: docker push ${{ env.IMAGE }}
 
-      # 运行时配置。GCS_BUCKET **刻意未配**（用户暂不建 bucket）：
-      # 浏览与复核可用，但上传单据与录入 QBO 会抛
-      #   「生产环境必须配置 GCS_BUCKET」（src/lib/providers/storage.ts）。
-      # 要开放上传，先建加拿大区 bucket 再把 GCS_BUCKET 加进来。
+      # 运行时配置。GCS_BUCKET 建在加拿大区 easetax-documents-ca（northamerica-northeast1，
+      # PIPEDA），Cloud Run 运行服务账号已授予该 bucket 的 roles/storage.objectAdmin。
       #
       # 密钥目前经 GitHub Secrets 注入到 Cloud Run 环境变量。够用，但值会出现在
       # `gcloud run services describe` 的输出里 —— 有真实客户数据前应改用
@@ -66,13 +64,17 @@ jobs:
           QBO_CLIENT_ID: ${{ secrets.QBO_CLIENT_ID }}
           QBO_CLIENT_SECRET: ${{ secrets.QBO_CLIENT_SECRET }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GCS_BUCKET: ${{ secrets.GCS_BUCKET }}
+          GCP_PROJECT_ID: ${{ env.PROJECT_ID }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           RESEND_FROM: ${{ secrets.RESEND_FROM }}
         run: |
           python3 - > /tmp/run-env.yaml <<'PY'
           import os, json
           optional = ["INBOUND_WEBHOOK_SECRET", "QBO_CLIENT_ID", "QBO_CLIENT_SECRET",
-                      "ANTHROPIC_API_KEY", "RESEND_API_KEY", "RESEND_FROM"]
+                      "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GCS_BUCKET", "GCP_PROJECT_ID",
+                      "RESEND_API_KEY", "RESEND_FROM"]
           for k in ["DATABASE_URL", "JWT_SECRET", "TOKEN_ENCRYPTION_KEY"] + optional:
               v = os.environ.get(k, "")
               if v:
