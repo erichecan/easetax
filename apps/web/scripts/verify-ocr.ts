@@ -1,17 +1,19 @@
-// 用 app 自己的 ClaudeOcrProvider 打一张真实单据（不是平行实现）——
-// 这个脚本过了，就等于 app 的识别路径过了。
+// 用 app 自己的 getOcrProvider() 打一张真实单据（不是平行实现）——
+// 这个脚本过了，就等于 app 的识别路径过了。跑的是 .env 里实际配好的那个
+// provider（Claude → Gemini → Veryfi，见 ocr-factory.ts 的优先级），不写死某一家。
 //
 // 跑：npm run verify:ocr -- <单据文件路径>
 //     npm run verify:ocr -- ~/Desktop/invoice.pdf
 //
-// 需要 .env 里有 ANTHROPIC_API_KEY。可选 ANTHROPIC_OCR_MODEL 换模型做 A/B。
+// 需要 .env 里有 ANTHROPIC_API_KEY 或 GEMINI_API_KEY（或 VERYFI_*）。
+// Claude 可选 ANTHROPIC_OCR_MODEL、Gemini 可选 GEMINI_OCR_MODEL 换模型做 A/B。
 //
 // 为什么要有这个脚本：单测只覆盖了 payload → OcrExtraction 的纯函数映射，
 // 真实 API 的行为（schema 是否被遵守、PDF 块能不能读、GST 号找不找得到、
 // 一张单据到底多少钱）只能拿真单据打一次才知道。
 import { readFileSync } from "node:fs";
 import { basename, extname } from "node:path";
-import { ClaudeOcrProvider, claudeOcrKeyFromEnv } from "@/lib/providers/ocr-claude";
+import { getOcrProvider, isOcrMock } from "@/lib/providers/ocr-factory";
 import { checkItc } from "@/domain";
 
 // 与 app 上传白名单保持一致
@@ -42,6 +44,9 @@ const PRICING: Record<string, { input: number; output: number }> = {
   "claude-opus-5": { input: 5, output: 25 },
   "claude-sonnet-5": { input: 3, output: 15 },
   "claude-haiku-4-5": { input: 1, output: 5 },
+  // Gemini 价目为近似值（写脚本时官网价），实测前先核对最新单价
+  "gemini-2.5-pro": { input: 1.25, output: 10 },
+  "gemini-2.5-flash": { input: 0.3, output: 2.5 },
 };
 
 async function main() {
@@ -51,11 +56,11 @@ async function main() {
     process.exit(1);
   }
 
-  const key = claudeOcrKeyFromEnv();
-  if (!key) {
-    console.error("❌ .env 里没有 ANTHROPIC_API_KEY —— 识别引擎仍会退回 mock");
+  if (isOcrMock()) {
+    console.error("❌ .env 里没有 ANTHROPIC_API_KEY / GEMINI_API_KEY / VERYFI_* —— 识别引擎仍会退回 mock");
     process.exit(1);
   }
+  const provider = getOcrProvider();
 
   const ext = extname(path).toLowerCase();
   const mimeType = MIME_BY_EXT[ext];
@@ -65,12 +70,11 @@ async function main() {
   }
 
   const bytes = new Uint8Array(readFileSync(path));
-  const model = process.env.ANTHROPIC_OCR_MODEL ?? "claude-opus-5";
   console.log(`📄 ${basename(path)}  (${(bytes.byteLength / 1024).toFixed(0)} KB, ${mimeType})`);
-  console.log(`🤖 模型 ${model}\n`);
+  console.log(`🤖 provider ${provider.name}\n`);
 
   const started = Date.now();
-  const e = await new ClaudeOcrProvider(key).extract({
+  const e = await provider.extract({
     bytes,
     fileName: basename(path),
     mimeType,
@@ -113,13 +117,14 @@ async function main() {
   for (const [k, v] of Object.entries(e.fieldConfidence)) console.log(`  ${k.padEnd(20)} ${v}`);
   console.log(`  科目建议 ${e.suggestedCategory ? `${e.suggestedCategory.value}（${e.suggestedCategory.score}）` : "无"}`);
 
-  const raw = e.raw as { usage?: { input_tokens?: number; output_tokens?: number } };
+  const raw = e.raw as { model?: string; usage?: { input_tokens?: number; output_tokens?: number } };
+  const model = raw?.model ?? "unknown";
   const u = raw?.usage;
   if (u?.input_tokens != null && u?.output_tokens != null) {
     const p = PRICING[model];
     const cost = p ? (u.input_tokens * p.input + u.output_tokens * p.output) / 1_000_000 : null;
     console.log("\n── 成本与耗时 ──");
-    console.log(`  token 入/出 ${u.input_tokens} / ${u.output_tokens}   耗时 ${elapsed}s`);
+    console.log(`  模型 ${model}   token 入/出 ${u.input_tokens} / ${u.output_tokens}   耗时 ${elapsed}s`);
     if (cost != null) console.log(`  本张约 $${cost.toFixed(4)}  →  1000 张约 $${(cost * 1000).toFixed(2)}`);
     else console.log(`  （${model} 不在本脚本的价目表里，自行按官网单价换算）`);
   }

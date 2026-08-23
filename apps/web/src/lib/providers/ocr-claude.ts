@@ -18,7 +18,8 @@ const DEFAULT_MODEL = "claude-opus-5";
 // 思考默认开启且计入 max_tokens，抽取结果本身很小，余量留给思考。
 const MAX_TOKENS = 16000;
 
-const SYSTEM_PROMPT = [
+// 导出给 ocr-gemini.ts 复用——CRA 凭证要件规则与厂商无关，不应该有两份会漂移的文案。
+export const SYSTEM_PROMPT = [
   "你是加拿大记账事务所的应付账款单据抽取引擎。从发票/收据图像中抽出结构化字段。",
   "",
   "铁律：",
