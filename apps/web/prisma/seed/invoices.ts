@@ -156,8 +156,33 @@ export class SeedOcrProvider implements OcrProvider {
   }
 }
 
-/** 每张单据一份独一无二的字节流 —— 收单去重靠 fileHash，重复字节会被当成重复单据。 */
+/**
+ * 每张单据一份独一无二、且结构真正合法的最小 PDF —— 收单去重靠 fileHash，
+ * 重复字节会被当成重复单据；同时必须是真 PDF，否则「原件预览」的 iframe 打不开
+ * （之前这里只是伪装了 %PDF 头尾的纯文本桩，浏览器 PDF 阅读器无法渲染）。
+ * key/vendorName 写进注释行保证字节唯一，不影响 PDF 结构。
+ */
 export function fakeFileBytes(key: string, vendorName: string): Uint8Array {
-  const body = `%PDF-1.4\n% easetax seed document\n% key=${key}\n% vendor=${vendorName}\n% ${"x".repeat(64)}\n%%EOF\n`;
-  return new TextEncoder().encode(body);
+  const header = `%PDF-1.4\n% easetax seed document\n% key=${key}\n% vendor=${vendorName}\n`;
+  const objects = [
+    `<</Type/Catalog/Pages 2 0 R>>`,
+    `<</Type/Pages/Kids[3 0 R]/Count 1>>`,
+    `<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>`,
+  ];
+
+  let body = header;
+  const offsets: number[] = [];
+  objects.forEach((obj, i) => {
+    offsets.push(Buffer.byteLength(body, "utf8"));
+    body += `${i + 1} 0 obj\n${obj}\nendobj\n`;
+  });
+
+  const xrefStart = Buffer.byteLength(body, "utf8");
+  let xref = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const off of offsets) {
+    xref += `${String(off).padStart(10, "0")} 00000 n \n`;
+  }
+  const trailer = `trailer\n<</Size ${objects.length + 1}/Root 1 0 R>>\nstartxref\n${xrefStart}\n%%EOF`;
+
+  return new TextEncoder().encode(body + xref + trailer);
 }

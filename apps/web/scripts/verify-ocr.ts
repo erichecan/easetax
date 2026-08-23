@@ -47,6 +47,14 @@ const PRICING: Record<string, { input: number; output: number }> = {
   // Gemini 价目为近似值（写脚本时官网价），实测前先核对最新单价
   "gemini-2.5-pro": { input: 1.25, output: 10 },
   "gemini-2.5-flash": { input: 0.3, output: 2.5 },
+  // gemini-3.6-flash：2026-12-31 前的限时价；2027-01-01 起涨到 input 1.50 / output 7.50。
+  // 思考 token 按 output 单价计费，实际单张成本可能高于「回答文字看起来很短」的直觉。
+  "gemini-3.6-flash": { input: 0.75, output: 3.75 },
+  // gemini-3.5-flash-lite：GEMINI_OCR_MODEL 当前默认，刻意选的免费层型号
+  // （2026-08-22 用户要求「坚持用免费层」）。这里填 0 只是为了让下方成本估算显示 $0——
+  // 免费层是按 RPM/RPD 限流而非按 token 计费，不代表脱离免费层后仍是这个价。
+  // 若账号被判定超出免费层配额而按付费价计费，官网付费价约 input 0.10 / output 0.40。
+  "gemini-3.5-flash-lite": { input: 0, output: 0 },
 };
 
 async function main() {

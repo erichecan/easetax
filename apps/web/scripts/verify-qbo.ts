@@ -71,9 +71,15 @@ async function main() {
   const vendor = await qbo.findOrCreateVendor(ctx, VENDOR).catch((e) => fail(`查/建供应商失败：${e.message}`));
   ok(`供应商 ${vendor.name} → Id=${vendor.id}`);
 
-  // 5. 建 Bill。科目取第一个 Expense；税码取第一个非组税码，沙箱没有就留空
+  // 5. 建 Bill。科目取第一个 Expense；税码优先取非组税码（美国沙箱常见单一州税），
+  // 没有就退而求其次挑一个名字像真实税率的组税码（加拿大账套的税码基本都是组，如 "HST ON"、
+  // "GST/PST BC 12%"——CA 账套强制每行必须带税码，留空会被 400/6000 拒绝），实在挑不出再留空。
   const account = accounts[0];
-  const taxCode = taxCodes.find((t) => !t.isGroup);
+  const taxCode =
+    taxCodes.find((t) => !t.isGroup) ??
+    taxCodes.find((t) => /Zero-rated|Exempt|Out of Scope/i.test(t.name)) ??
+    taxCodes.find((t) => /HST|GST|PST|QST/i.test(t.name)) ??
+    taxCodes[0];
   if (!taxCode) {
     console.log("  ⚠️  沙箱无可用税码 —— 本次以空税码建单，加拿大税逻辑（契约 G6）仍未实测");
   }

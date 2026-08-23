@@ -11,8 +11,14 @@
 import type { OcrExtraction, OcrInput, OcrProvider } from "./ocr";
 import { SYSTEM_PROMPT, toOcrExtraction } from "./ocr-claude";
 
-// 默认 2.5 Pro：抽取准确率优先。成本敏感时用 GEMINI_OCR_MODEL 换 gemini-2.5-flash。
-const DEFAULT_MODEL = "gemini-2.5-pro";
+// 默认 gemini-3.5-flash-lite：2026-08-22 用户明确要求「坚持用免费层，不用担心限制」，
+// 从 gemini-3.6-flash（付费）换成这个——Google 官方把它列为 flash 系免费层型号
+// （限流约 30 RPM / 1500 RPD，够单人处理单据用，超限报错即人工兜底，符合用户预期）。
+// 之所以选 3.5 而不是同样测通的 gemini-3.1-flash-lite / gemini-flash-lite-latest：
+// gemini-2.5-flash-lite 和 gemini-2.0-flash-lite 的 404 下线提示都指向 gemini-3.5-flash-lite
+// 是当前官方在推的替代型号，而 latest 别名会随时间静默指向不同底层模型，版本号更稳定可控。
+// 换模型前先跑 npm run verify:ocr 确认该账号下该型号真的能调通，不要只看 ListModels。
+const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 
 /** Gemini structuredOutput 的 schema 格式：大写 type，用 nullable 而不是 type 联合表达可空。
