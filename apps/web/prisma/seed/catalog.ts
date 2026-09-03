@@ -7,7 +7,9 @@
 
 export const FIRM_ID = "firm-demo";
 export const DEMO_EMAIL = "demo@easetax.ca";
-export const DEMO_PASSWORD = "easetax-demo"; // 仅 dev 种子；上线换
+// 仅本地新库首次 seed 时的默认值；已存在的用户 upsert 不会覆盖密码（见 seed.ts），
+// 生产库的真实密码是单独轮换的，不在这里、也不在任何提交历史里。
+export const DEMO_PASSWORD = process.env.SEED_DEMO_PASSWORD ?? "easetax-demo";
 export const REVIEWER_EMAIL = "reviewer@easetax.ca"; // 第二个会计师，让审计日志里有两个操作人
 
 /** 一套典型加拿大小企业费用科目（id = QBO Account.Id，契约 G2）。
