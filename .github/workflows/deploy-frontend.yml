@@ -69,17 +69,24 @@ jobs:
           GCP_PROJECT_ID: ${{ env.PROJECT_ID }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           RESEND_FROM: ${{ secrets.RESEND_FROM }}
+          # 登录页「一键登录」演示按钮。DEV_LOGIN_PASSWORD 这个 Secret 就是总开关：
+          # 配了才注入、才打开 ENABLE_DEV_LOGIN_IN_PROD；删掉 Secret 重跑一次部署即关闭。
+          # 注意这个按钮对公网所有人可见可点 —— 演示结束记得删 Secret。
+          DEV_LOGIN_PASSWORD: ${{ secrets.DEV_LOGIN_PASSWORD }}
         run: |
           python3 - > /tmp/run-env.yaml <<'PY'
           import os, json
           optional = ["INBOUND_WEBHOOK_SECRET", "QBO_CLIENT_ID", "QBO_CLIENT_SECRET",
                       "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GCS_BUCKET", "GCP_PROJECT_ID",
-                      "RESEND_API_KEY", "RESEND_FROM"]
+                      "RESEND_API_KEY", "RESEND_FROM", "DEV_LOGIN_PASSWORD"]
           for k in ["DATABASE_URL", "JWT_SECRET", "TOKEN_ENCRYPTION_KEY"] + optional:
               v = os.environ.get(k, "")
               if v:
                   print(f"{k}: {json.dumps(v)}")
           print('QBO_ENVIRONMENT: "sandbox"')
+          # 没有演示密码就不开这个开关，dev-login.ts 里两个条件是与关系
+          if os.environ.get("DEV_LOGIN_PASSWORD"):
+              print('ENABLE_DEV_LOGIN_IN_PROD: "1"')
           PY
           echo "注入的环境变量（只列键名）："; cut -d: -f1 /tmp/run-env.yaml | sed 's/^/  /'
           gcloud run deploy ${{ env.SERVICE_NAME }} \

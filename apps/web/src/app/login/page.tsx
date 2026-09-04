@@ -1,6 +1,12 @@
 import { LoginForm } from "@/components/login-form";
 import { devLoginAccounts } from "@/lib/dev-login";
 
+// devLoginAccounts() 读的是运行时环境变量，但这页没有任何动态 API，
+// 默认会在 `next build`（Docker builder 阶段，那里没有这些变量）就被预渲染成静态 HTML，
+// 之后 Cloud Run 上再怎么配 ENABLE_DEV_LOGIN_IN_PROD 都不会生效。
+// 标记 force-dynamic，让登录页每次请求在容器里现渲染。
+export const dynamic = "force-dynamic";
+
 export default function LoginPage() {
   // 在 server component 里取：生产环境返回空数组，凭据不会进前端包
   const devAccounts = devLoginAccounts();
